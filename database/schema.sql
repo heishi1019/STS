@@ -28,8 +28,11 @@ CREATE TABLE IF NOT EXISTS `paper` (
     `pmid` VARCHAR(32) NULL COMMENT 'PubMed identifier',
     `pmcid` VARCHAR(32) NULL COMMENT 'PubMed Central identifier',
     `data_source` VARCHAR(50) NOT NULL DEFAULT 'pubmed' COMMENT 'Metadata source',
+    `source_url` VARCHAR(1000) NULL COMMENT 'Canonical source record URL',
     `pdf_url` VARCHAR(2048) NULL COMMENT 'PDF address',
     `full_text_url` VARCHAR(2048) NULL COMMENT 'Full-text address',
+    `access_status` VARCHAR(32) NOT NULL DEFAULT 'ABSTRACT_ONLY' COMMENT 'OPEN_FULL_TEXT, PUBLISHER_LINK, ABSTRACT_ONLY',
+    `collected_at` DATETIME(3) NULL COMMENT 'Most recent successful collection time',
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Creation time',
     `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
         ON UPDATE CURRENT_TIMESTAMP(3) COMMENT 'Last update time',
@@ -40,6 +43,8 @@ CREATE TABLE IF NOT EXISTS `paper` (
     KEY `idx_paper_publication_year` (`publication_year`),
     KEY `idx_paper_journal` (`journal`),
     KEY `idx_paper_data_source` (`data_source`),
+    KEY `idx_paper_collected_at` (`collected_at`),
+    KEY `idx_paper_access_status` (`access_status`),
     CONSTRAINT `chk_paper_publication_year`
         CHECK (`publication_year` IS NULL OR `publication_year` BETWEEN 1500 AND 2100)
 ) ENGINE=InnoDB
@@ -221,10 +226,15 @@ CREATE TABLE IF NOT EXISTS `topic_paper` (
     `paper_id` BIGINT UNSIGNED NOT NULL COMMENT 'Paper identifier',
     `added_by` VARCHAR(32) NOT NULL DEFAULT 'manual' COMMENT 'manual, rule, or ai',
     `relevance_score` DECIMAL(5,4) NULL COMMENT 'Optional score between 0 and 1',
+    `evidence_status` VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+    `exclusion_reason` VARCHAR(1000) NULL,
+    `review_note` TEXT NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_topic_paper` (`topic_id`, `paper_id`),
     KEY `idx_topic_paper_paper` (`paper_id`),
+    KEY `idx_topic_paper_status` (`topic_id`, `evidence_status`),
     CONSTRAINT `chk_topic_paper_added_by` CHECK (`added_by` IN ('manual', 'rule', 'ai')),
     CONSTRAINT `chk_topic_paper_score` CHECK (`relevance_score` IS NULL OR `relevance_score` BETWEEN 0 AND 1),
     CONSTRAINT `fk_topic_paper_topic` FOREIGN KEY (`topic_id`) REFERENCES `topic` (`id`) ON DELETE CASCADE,
@@ -371,3 +381,18 @@ INNER JOIN `keyword` k ON k.id = pk.keyword_id
 INNER JOIN `biomedical_entity` be
     ON be.entity_type = 'KEYWORD'
    AND be.entity_name = k.name;
+
+CREATE TABLE IF NOT EXISTS `topic_review` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `topic_id` BIGINT UNSIGNED NOT NULL,
+    `title` VARCHAR(500) NOT NULL,
+    `content_markdown` LONGTEXT NOT NULL,
+    `citation_map` JSON NOT NULL,
+    `model_name` VARCHAR(255) NOT NULL,
+    `paper_count` INT UNSIGNED NOT NULL DEFAULT 0,
+    `status` VARCHAR(32) NOT NULL DEFAULT 'SUCCESS',
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (`id`),
+    KEY `idx_topic_review_topic_created` (`topic_id`, `created_at`),
+    CONSTRAINT `fk_topic_review_topic` FOREIGN KEY (`topic_id`) REFERENCES `topic` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='Traceable AI-assisted topic reviews';

@@ -4,8 +4,9 @@ import MainLayout from '../layout/MainLayout.vue'
 import SearchPage from '../views/search/SearchPage.vue'
 import LiteratureWorkbench from '../views/literature/LiteratureWorkbench.vue'
 import PaperDetail from '../views/paper/PaperDetail.vue'
-import TagList from '../views/tag/TagList.vue'
 import CrawlPage from '../views/crawl/CrawlPage.vue'
+import TopicReview from '../views/review/TopicReview.vue'
+import ReadinessPage from '../views/system/ReadinessPage.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -50,15 +51,25 @@ const router = createRouter({
         },
         {
           path: 'tags',
-          name: 'tag-list',
-          component: TagList,
-          meta: { title: '标签管理' },
+          redirect: '/literature?panel=tags',
         },
         {
           path: 'crawl',
           name: 'crawl-page',
           component: CrawlPage,
           meta: { title: '采集任务' },
+        },
+        {
+          path: 'topics/:topicId/reviews',
+          name: 'topic-review',
+          component: TopicReview,
+          meta: { title: '智能综述' },
+        },
+        {
+          path: 'readiness',
+          name: 'readiness',
+          component: ReadinessPage,
+          meta: { title: '演示预检' },
         },
       ],
     },

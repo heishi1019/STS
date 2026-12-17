@@ -30,8 +30,11 @@ public class Paper {
     private String pmid;
     private String pmcid;
     private String dataSource;
+    private String sourceUrl;
     private String pdfUrl;
     private String fullTextUrl;
+    private String accessStatus;
+    private LocalDateTime collectedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

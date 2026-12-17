@@ -22,7 +22,10 @@ public interface SearchService {
             String journal,
             Integer yearFrom,
             Integer yearTo,
-            Boolean hasPdf);
+            Boolean hasPdf,
+            String sort);
 
     SearchFacetResponse getFacets();
+
+    java.util.List<java.util.Map<String, Object>> suggest(String q);
 }

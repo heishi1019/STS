@@ -191,6 +191,11 @@ def parse_xml(payload: bytes | str) -> list[dict[str, Any]]:
                 "journal": text(item.find(".//Article/Journal/Title")),
                 "publication_year": publication_year(item),
                 "data_source": "pubmed",
+                "source_url": (
+                    f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/"
+                    if pmcid
+                    else f"https://pubmed.ncbi.nlm.nih.gov/{text(item.find('./MedlineCitation/PMID'))}/"
+                ),
                 "pdf_url": (
                     f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/pdf/"
                     if pmcid
@@ -201,6 +206,7 @@ def parse_xml(payload: bytes | str) -> list[dict[str, Any]]:
                     if pmcid
                     else None
                 ),
+                "access_status": "OPEN_FULL_TEXT" if pmcid else "ABSTRACT_ONLY",
                 "authors": parse_authors(item),
                 "keywords": parse_keywords(item),
                 "references": parse_references(item),

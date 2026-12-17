@@ -18,6 +18,12 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+review:
+  api-base-url: ${REVIEW_API_BASE_URL:}
+  api-key: ${REVIEW_API_KEY:}
+  model: ${REVIEW_MODEL:}
+  timeout-seconds: ${REVIEW_TIMEOUT_SECONDS:90}
+
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
   configuration:

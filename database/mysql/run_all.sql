@@ -9,3 +9,4 @@ SOURCE database/mysql/008_create_topic.sql;
 SOURCE database/mysql/009_create_topic_paper.sql;
 SOURCE database/mysql/010_create_crawl_task.sql;
 SOURCE database/mysql/011_search_knowledge_features.sql;
+SOURCE database/mysql/012_evidence_workflow.sql;

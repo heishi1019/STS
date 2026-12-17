@@ -23,6 +23,17 @@ public class SearchPaperResponse {
     private String pmid;
     private String pdfUrl;
     private String fullTextUrl;
+    private String pmcid;
+    private String dataSource;
+    private String sourceUrl;
+    private String accessStatus;
+    private java.time.LocalDateTime collectedAt;
+    private Integer valueScore;
+    private Integer relevanceScore;
+    private Integer recencyScore;
+    private Integer completenessScore;
+    private Integer accessScore;
+    private Integer relationshipScore;
     private List<BiomedicalEntitySummary> entities;
     private List<PaperDetailResponse.TagSummary> tags;
     private List<TopicSummary> topics;

@@ -16,4 +16,9 @@ public class GlobalExceptionHandler {
     public Result<Void> handleException(Exception exception) {
         return Result.error(500, "服务器处理失败，请稍后重试");
     }
+
+    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
+    public Result<Void> handleBusinessException(RuntimeException exception) {
+        return Result.error(exception instanceof IllegalArgumentException ? 400 : 503, exception.getMessage());
+    }
 }

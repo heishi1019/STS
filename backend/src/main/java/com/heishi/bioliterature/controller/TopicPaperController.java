@@ -15,6 +15,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import com.heishi.bioliterature.dto.EvidenceUpdateRequest;
+import com.heishi.bioliterature.dto.EvidenceSummaryResponse;
+import java.util.Set;
 
 import java.util.List;
 
@@ -47,6 +52,7 @@ public class TopicPaperController {
                     .topicId(topicId)
                     .paperId(paperId)
                     .addedBy("manual")
+                    .evidenceStatus("PENDING")
                     .build());
             return Result.success("文献加入专题成功", paper);
         } catch (DuplicateKeyException exception) {
@@ -81,5 +87,51 @@ public class TopicPaperController {
                 .in(Paper::getId, paperIds)
                 .orderByDesc(Paper::getPublicationYear)
                 .orderByDesc(Paper::getId)));
+    }
+
+    @PatchMapping("/{paperId}/evidence")
+    public Result<TopicPaper> updateEvidence(
+            @PathVariable Long topicId,
+            @PathVariable Long paperId,
+            @RequestBody EvidenceUpdateRequest request) {
+        TopicPaper relation = topicPaperService.getOne(Wrappers.<TopicPaper>lambdaQuery()
+                .eq(TopicPaper::getTopicId, topicId).eq(TopicPaper::getPaperId, paperId));
+        if (relation == null) return Result.error(404, "专题文献关联不存在");
+        String status = request == null || request.getStatus() == null ? "" : request.getStatus().trim().toUpperCase();
+        if (!Set.of("PENDING", "INCLUDED", "EXCLUDED", "CITED").contains(status)) {
+            return Result.error(400, "证据状态不合法");
+        }
+        if ("EXCLUDED".equals(status) && (request.getExclusionReason() == null || request.getExclusionReason().isBlank())) {
+            return Result.error(400, "排除文献时必须填写原因");
+        }
+        relation.setEvidenceStatus(status);
+        relation.setExclusionReason("EXCLUDED".equals(status) ? request.getExclusionReason().trim() : null);
+        relation.setReviewNote(request.getReviewNote());
+        topicPaperService.updateById(relation);
+        return Result.success("证据状态已更新", relation);
+    }
+
+    @GetMapping("/evidence-summary")
+    public Result<EvidenceSummaryResponse> evidenceSummary(@PathVariable Long topicId) {
+        java.util.List<TopicPaper> rows = topicPaperService.list(Wrappers.<TopicPaper>lambdaQuery().eq(TopicPaper::getTopicId, topicId));
+        java.util.function.LongPredicate unused = value -> value > 0;
+        return Result.success(EvidenceSummaryResponse.builder()
+                .total(rows.size())
+                .pending(countStatus(rows, "PENDING"))
+                .included(countStatus(rows, "INCLUDED"))
+                .excluded(countStatus(rows, "EXCLUDED"))
+                .cited(countStatus(rows, "CITED"))
+                .build());
+    }
+
+    @GetMapping("/evidence-relations")
+    public Result<List<TopicPaper>> evidenceRelations(@PathVariable Long topicId) {
+        return Result.success(topicPaperService.list(Wrappers.<TopicPaper>lambdaQuery()
+                .eq(TopicPaper::getTopicId, topicId).orderByDesc(TopicPaper::getUpdatedAt)));
+    }
+
+    private long countStatus(List<TopicPaper> rows, String status) {
+        return rows.stream().filter(row -> status.equals(row.getEvidenceStatus()) ||
+                ("PENDING".equals(status) && row.getEvidenceStatus() == null)).count();
     }
 }

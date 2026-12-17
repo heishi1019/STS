@@ -211,8 +211,11 @@ class PubMedMySQLCollector:
                         pmid = COALESCE(%s, pmid),
                         pmcid = COALESCE(%s, pmcid),
                         data_source = 'pubmed',
+                        source_url = COALESCE(%s, source_url),
                         pdf_url = COALESCE(%s, pdf_url),
-                        full_text_url = COALESCE(%s, full_text_url)
+                        full_text_url = COALESCE(%s, full_text_url),
+                        access_status = %s,
+                        collected_at = %s
                     WHERE id = %s
                     """,
                     (*values, paper_id),
@@ -223,9 +226,10 @@ class PubMedMySQLCollector:
                     """
                     INSERT INTO paper (
                         title, abstract_text, journal, publication_year,
-                        doi, pmid, pmcid, data_source, pdf_url, full_text_url
+                        doi, pmid, pmcid, data_source, source_url, pdf_url,
+                        full_text_url, access_status, collected_at
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, 'pubmed', %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, 'pubmed', %s, %s, %s, %s, %s)
                     """,
                     values,
                 )
@@ -426,8 +430,11 @@ class PubMedMySQLCollector:
             self._limit(paper.get("doi"), 255),
             self._limit(paper.get("pmid"), 32),
             self._limit(paper.get("pmcid"), 32),
+            self._limit(paper.get("source_url"), 1000),
             self._limit(paper.get("pdf_url"), 2048),
             self._limit(paper.get("full_text_url"), 2048),
+            paper.get("access_status", "ABSTRACT_ONLY"),
+            datetime.now(),
         )
 
     def _fail_task(self, task_id: int, message: str) -> None:

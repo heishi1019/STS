@@ -37,7 +37,8 @@ public class SearchController {
             @RequestParam(required = false) String journal,
             @RequestParam(required = false) Integer yearFrom,
             @RequestParam(required = false) Integer yearTo,
-            @RequestParam(required = false) Boolean hasPdf) {
+            @RequestParam(required = false) Boolean hasPdf,
+            @RequestParam(defaultValue = "score") String sort) {
         if (page < 1 || size < 1 || size > MAX_PAGE_SIZE) {
             return Result.error(400, "分页参数不合法：page >= 1，1 <= size <= 100");
         }
@@ -59,11 +60,17 @@ public class SearchController {
                 journal,
                 yearFrom,
                 yearTo,
-                hasPdf));
+                hasPdf,
+                sort));
     }
 
     @GetMapping("/facets")
     public Result<SearchFacetResponse> facets() {
         return Result.success("success", searchService.getFacets());
+    }
+
+    @GetMapping("/suggestions")
+    public Result<java.util.List<java.util.Map<String, Object>>> suggestions(@RequestParam String q) {
+        return Result.success("success", searchService.suggest(q));
     }
 }

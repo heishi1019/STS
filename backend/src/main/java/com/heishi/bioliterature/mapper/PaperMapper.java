@@ -8,6 +8,7 @@ import com.heishi.bioliterature.dto.PaperDetailResponse.AuthorSummary;
 import com.heishi.bioliterature.dto.PaperDetailResponse.KeywordSummary;
 import com.heishi.bioliterature.dto.PaperDetailResponse.TagSummary;
 import com.heishi.bioliterature.dto.PaperReferenceSummary;
+import com.heishi.bioliterature.dto.PaperLinkSummary;
 import com.heishi.bioliterature.dto.TopicSummary;
 import com.heishi.bioliterature.entity.Paper;
 import org.apache.ibatis.annotations.Mapper;
@@ -154,4 +155,25 @@ public interface PaperMapper extends BaseMapper<Paper> {
             ORDER BY pr.id ASC
             """)
     List<PaperReferenceSummary> selectReferencesByPaperId(@Param("paperId") Long paperId);
+
+    @Select("""
+            SELECT p.id, p.title, p.journal, p.publication_year AS publish_year, 'CITED_BY' AS relationship
+            FROM paper_reference pr
+            INNER JOIN paper p ON p.id = pr.paper_id
+            WHERE pr.cited_paper_id = #{paperId}
+            ORDER BY p.publication_year DESC, p.id DESC
+            LIMIT 20
+            """)
+    List<PaperLinkSummary> selectCitedBy(@Param("paperId") Long paperId);
+
+    @Select("""
+            SELECT DISTINCT p.id, p.title, p.journal, p.publication_year AS publish_year, 'SAME_TOPIC' AS relationship
+            FROM topic_paper current_relation
+            INNER JOIN topic_paper related_relation ON related_relation.topic_id = current_relation.topic_id
+            INNER JOIN paper p ON p.id = related_relation.paper_id
+            WHERE current_relation.paper_id = #{paperId} AND p.id != #{paperId}
+            ORDER BY p.publication_year DESC, p.id DESC
+            LIMIT 12
+            """)
+    List<PaperLinkSummary> selectRelatedPapers(@Param("paperId") Long paperId);
 }

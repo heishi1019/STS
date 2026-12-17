@@ -23,5 +23,9 @@ public class TopicPaper {
     private Long paperId;
     private String addedBy;
     private BigDecimal relevanceScore;
+    private String evidenceStatus;
+    private String exclusionReason;
+    private String reviewNote;
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 }

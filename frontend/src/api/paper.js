@@ -54,6 +54,10 @@ export function getSearchFacets() {
   return http.get('/search/facets')
 }
 
+export function getSearchSuggestions(q) {
+  return http.get('/search/suggestions', { params: { q } })
+}
+
 export function getPaperTags(paperId) {
   return http.get(`/papers/${paperId}/tags`)
 }
@@ -114,6 +118,46 @@ export function collectPubMed(data) {
   return http.post('/crawl/pubmed', data)
 }
 
+export function createCrawlTask(data) {
+  return http.post('/crawl/tasks', data)
+}
+
+export function getCrawlTasks() {
+  return http.get('/crawl/tasks')
+}
+
+export function getCrawlStatistics() {
+  return http.get('/crawl/statistics')
+}
+
+export function updateEvidence(topicId, paperId, data) {
+  return http.patch(`/topics/${topicId}/papers/${paperId}/evidence`, data)
+}
+
+export function getEvidenceSummary(topicId) {
+  return http.get(`/topics/${topicId}/papers/evidence-summary`)
+}
+
+export function getEvidenceRelations(topicId) {
+  return http.get(`/topics/${topicId}/papers/evidence-relations`)
+}
+
+export function generateTopicReview(topicId) {
+  return http.post(`/topics/${topicId}/reviews`)
+}
+
+export function getTopicReviews(topicId) {
+  return http.get(`/topics/${topicId}/reviews`)
+}
+
+export function getTopicReview(topicId, reviewId) {
+  return http.get(`/topics/${topicId}/reviews/${reviewId}`)
+}
+
+export function getSystemReadiness() {
+  return http.get('/system/readiness')
+}
+
 export function showRequestError(error, fallback = '数据加载失败') {
   ElMessage.error(error?.message || fallback)
 }
@@ -123,6 +167,7 @@ export default {
   getPaperById,
   searchPapers,
   getSearchFacets,
+  getSearchSuggestions,
   getPaperTags,
   addPaperTag,
   removePaperTag,
@@ -138,5 +183,15 @@ export default {
   updateTopic,
   deleteTopic,
   collectPubMed,
+  createCrawlTask,
+  getCrawlTasks,
+  getCrawlStatistics,
+  updateEvidence,
+  getEvidenceSummary,
+  getEvidenceRelations,
+  generateTopicReview,
+  getTopicReviews,
+  getTopicReview,
+  getSystemReadiness,
   showRequestError,
 }

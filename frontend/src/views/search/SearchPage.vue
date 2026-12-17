@@ -1,20 +1,6 @@
 <template>
   <div class="home-page">
-    <header class="site-header">
-      <RouterLink class="brand" to="/">
-        <div class="brand-mark">B</div>
-        <div>
-          <div class="brand-title">生物医学文献知识服务与智能综述平台</div>
-          <div class="brand-subtitle">Biomedical Literature Knowledge Service</div>
-        </div>
-      </RouterLink>
-
-      <nav class="top-links">
-        <RouterLink to="/literature">文献工作台</RouterLink>
-        <RouterLink to="/crawl">采集任务</RouterLink>
-        <RouterLink to="/tags">标签管理</RouterLink>
-      </nav>
-    </header>
+    <AppHeader />
 
     <section class="hero">
       <div class="network-bg"></div>
@@ -26,8 +12,10 @@
         </p>
 
         <div class="search-box">
-          <el-input
+          <el-autocomplete
             v-model="query.q"
+            :fetch-suggestions="fetchSuggestions"
+            value-key="name"
             size="large"
             clearable
             placeholder="输入关键词，例如 diabetes、TP53、metformin、Alzheimer、PMID 或 DOI"
@@ -71,7 +59,7 @@
                     <el-option v-for="item in facets.symptoms" :key="item.id" :label="item.name" :value="item.id" />
                   </el-select>
                 </el-form-item>
-                <el-form-item label="关键词">
+                <el-form-item v-if="advancedMoreVisible" label="关键词">
                   <el-select v-model="query.keywordIds" multiple filterable clearable collapse-tags placeholder="全部关键词">
                     <el-option v-for="item in facets.keywords" :key="item.id" :label="item.name" :value="item.id" />
                   </el-select>
@@ -103,7 +91,7 @@
                 </el-form-item>
               </div>
 
-              <div class="filter-group">
+              <div v-if="advancedMoreVisible" class="filter-group">
                 <div class="filter-group-title">管理信息</div>
                 <el-form-item label="专题">
                   <el-select v-model="query.topicId" clearable filterable placeholder="全部专题">
@@ -120,6 +108,9 @@
               <div class="filter-actions">
                 <el-button type="success" :loading="loading" @click="handleSearch">筛选文献</el-button>
                 <el-button :disabled="loading" @click="resetQuery">重置条件</el-button>
+                <el-button link type="primary" @click="advancedMoreVisible = !advancedMoreVisible">
+                  {{ advancedMoreVisible ? '收起更多条件' : '更多条件' }}
+                </el-button>
               </div>
             </el-form>
           </div>
@@ -130,23 +121,23 @@
     <section class="quick-entry">
       <button class="entry-card" type="button" @click="scrollToGuide">
         <span class="entry-icon icon-guide" aria-hidden="true">?</span>
-        <h3>使用说明</h3>
-        <p>了解平台的数据来源、知识索引和适用边界。</p>
+        <h3>可信来源</h3>
+        <p>使用 PubMed 权威元数据，并由 PMC 补充开放全文入口。</p>
       </button>
       <button class="entry-card" type="button" @click="advancedVisible = true">
         <span class="entry-icon icon-search" aria-hidden="true"></span>
-        <h3>高级检索</h3>
-        <p>按疾病、基因、药物、症状和专题缩小结果范围。</p>
-      </button>
-      <button class="entry-card" type="button" @click="query.hasPdf = true; handleSearch()">
-        <span class="entry-icon icon-download" aria-hidden="true"></span>
-        <h3>可下载全文</h3>
-        <p>优先筛选带 PDF 或全文链接的开放获取文献。</p>
+        <h3>透明评分</h3>
+        <p>按相关性、时效、完整度、开放获取和引用信息解释价值。</p>
       </button>
       <RouterLink class="entry-card" to="/literature">
+        <span class="entry-icon icon-download" aria-hidden="true"></span>
+        <h3>证据筛选</h3>
+        <p>围绕专题完成待筛选、纳入、排除和引用状态管理。</p>
+      </RouterLink>
+      <RouterLink class="entry-card" to="/literature">
         <span class="entry-icon icon-workbench" aria-hidden="true"></span>
-        <h3>文献工作台</h3>
-        <p>按专题组织文献，管理标签和研究方向。</p>
+        <h3>可追溯综述</h3>
+        <p>基于已纳入证据生成带引文编号的智能综述。</p>
       </RouterLink>
     </section>
 
@@ -160,13 +151,34 @@
         :closable="false"
       />
 
-      <section ref="resultsSectionRef" class="results-section">
+      <section v-if="hasSearched" ref="resultsSectionRef" class="results-section">
         <div class="section-heading">
           <div>
             <h2>找到的文献</h2>
-            <p>共 {{ pageInfo.total }} 篇文献。结果默认精简展示，详情页提供完整信息。</p>
+            <p>共 {{ pageInfo.total }} 篇文献 · 第 {{ pageInfo.page }} 页。结果默认精简展示，详情页提供完整信息。</p>
           </div>
-          <RouterLink to="/literature">进入文献工作台</RouterLink>
+          <div class="result-tools">
+            <span>排序</span>
+            <el-select v-model="query.sort" style="width: 150px" @change="handleSearch">
+              <el-option label="综合价值" value="score" />
+              <el-option label="最新采集" value="latest" />
+            </el-select>
+            <RouterLink to="/literature">进入文献工作台</RouterLink>
+          </div>
+        </div>
+
+        <div v-if="activeFilters.length" class="active-filters" aria-label="已启用的筛选条件">
+          <span class="active-filters-label">当前筛选</span>
+          <el-tag
+            v-for="filter in activeFilters"
+            :key="filter.key"
+            closable
+            effect="plain"
+            @close="clearFilter(filter.key)"
+          >
+            {{ filter.label }}
+          </el-tag>
+          <el-button link type="primary" @click="resetQuery">清除全部</el-button>
         </div>
 
         <div v-loading="loading" class="result-list">
@@ -178,24 +190,32 @@
           <article v-for="paper in papers" :key="paper.id" class="paper-card">
             <h3 @click="goDetail(paper)">{{ paper.title || '未命名文献' }}</h3>
             <p v-if="paper.titleZh" class="title-zh">{{ paper.titleZh }}</p>
+            <p v-if="authorLabel(paper)" class="paper-authors">{{ authorLabel(paper) }}</p>
             <p class="abstract">{{ paper.abstractText || '暂无英文摘要' }}</p>
-            <p v-if="paper.abstractZh" class="abstract abstract-zh">{{ paper.abstractZh }}</p>
+            <details v-if="paper.abstractZh" class="translation-details">
+              <summary>查看中文摘要</summary>
+              <p class="abstract abstract-zh">{{ paper.abstractZh }}</p>
+            </details>
 
             <div class="paper-meta">
               <span>{{ paper.journal || '未知期刊' }}</span>
               <span>{{ paper.publishYear || '-' }}</span>
               <span v-if="paper.pmid">PMID: {{ paper.pmid }}</span>
               <span v-if="paper.doi">DOI: {{ paper.doi }}</span>
+              <el-popover placement="top" :width="300" trigger="hover">
+                <template #reference><el-tag type="success" effect="plain">价值评分 {{ paper.valueScore ?? '-' }}</el-tag></template>
+                <div class="score-breakdown"><strong>透明评分组成</strong><span>相关性 {{ paper.relevanceScore ?? 0 }}/30</span><span>时效性 {{ paper.recencyScore ?? 0 }}/20</span><span>资料完整度 {{ paper.completenessScore ?? 0 }}/20</span><span>开放获取 {{ paper.accessScore ?? 0 }}/20</span><span>引用信息 {{ paper.relationshipScore ?? 0 }}/10</span><small>不使用虚构影响因子或引用次数。</small></div>
+              </el-popover>
             </div>
 
             <el-space wrap class="tag-line">
               <el-tag v-for="entity in displayEntities(paper)" :key="`entity-${entity.id}`" type="warning">
                 {{ entity.entityType }}：{{ entity.entityName }}
               </el-tag>
-              <el-tag v-for="topic in paper.topics || []" :key="`topic-${topic.id}`" type="success" effect="plain">
+              <el-tag v-for="topic in displayTopics(paper)" :key="`topic-${topic.id}`" type="success" effect="plain">
                 {{ topic.name }}
               </el-tag>
-              <el-tag v-for="tag in paper.tags || []" :key="`tag-${tag.id}`" effect="plain">
+              <el-tag v-for="tag in displayTags(paper)" :key="`tag-${tag.id}`" effect="plain">
                 {{ tag.tagName }}
               </el-tag>
             </el-space>
@@ -203,7 +223,12 @@
             <div class="paper-actions">
               <el-button link type="primary" @click="goDetail(paper)">查看详情</el-button>
               <el-button v-if="paper.pdfUrl" link type="success" @click="openExternal(paper.pdfUrl)">PDF 下载</el-button>
-              <el-button v-if="paper.fullTextUrl" link type="info" @click="openExternal(paper.fullTextUrl)">全文链接</el-button>
+              <el-button v-if="paper.fullTextUrl && paper.fullTextUrl !== paper.pdfUrl" link type="info" @click="openExternal(paper.fullTextUrl)">全文链接</el-button>
+              <el-dropdown v-if="!paper.pdfUrl && !paper.fullTextUrl" trigger="click">
+                <el-button link type="info">查找来源</el-button>
+                <template #dropdown><el-dropdown-menu><el-dropdown-item v-if="paper.doi" @click="openExternal(`https://doi.org/${paper.doi}`)">通过 DOI 查找</el-dropdown-item><el-dropdown-item v-if="paper.pmid" @click="openExternal(`https://pubmed.ncbi.nlm.nih.gov/${paper.pmid}/`)">打开 PubMed</el-dropdown-item><el-dropdown-item @click="openExternal(`https://pmc.ncbi.nlm.nih.gov/?term=${encodeURIComponent(paper.title || '')}`)">在 PMC 检索</el-dropdown-item></el-dropdown-menu></template>
+              </el-dropdown>
+              <span class="access-label">{{ accessLabel(paper) }}</span>
             </div>
           </article>
         </div>
@@ -214,8 +239,9 @@
             v-model:page-size="pageInfo.size"
             :page-sizes="[10, 20, 50, 100]"
             :total="pageInfo.total"
+            :pager-count="5"
             :disabled="loading"
-            layout="total, sizes, prev, pager, next, jumper"
+            layout="total, sizes, prev, pager, next"
             background
             @current-change="handlePageChange"
             @size-change="handleSizeChange"
@@ -223,12 +249,14 @@
         </div>
       </section>
 
-      <section class="home-panels">
+      <section v-if="!hasSearched" class="home-panels home-panels-welcome">
         <div class="panel">
-          <h2>热门文献</h2>
-          <div v-for="paper in hotPapers" :key="`hot-${paper.id}`" class="compact-paper" @click="goDetail(paper)">
-            <a>{{ paper.title }}</a>
-            <p>{{ paper.journal || '未知期刊' }} · {{ paper.publishYear || '-' }} · PMID: {{ paper.pmid || '-' }}</p>
+          <h2>开始一次有效检索</h2>
+          <p class="welcome-copy">从疾病、基因、药物、症状、PMID 或 DOI 开始。搜索后可以继续使用高级条件缩小范围。</p>
+          <div class="welcome-hints">
+            <span>输入关键词</span>
+            <span>按 Enter 搜索</span>
+            <span>查看详情和全文</span>
           </div>
         </div>
 
@@ -243,8 +271,8 @@
             <p>后续可以在一个页面完成专题组织、文献筛选和关联管理。</p>
           </div>
           <div class="update-item">
-            <a>预留智能综述能力</a>
-            <p>文献问答、综述生成、证据片段定位可在毕业设计后续阶段扩展。</p>
+            <a>可追溯智能综述</a>
+            <p>在专题中纳入证据后生成带文献编号的综述，点击引文可回到来源文献。</p>
           </div>
         </div>
       </section>
@@ -254,7 +282,7 @@
         <div class="guide-grid">
           <div>
             <h3>数据来源</h3>
-            <p>当前主要对接 PubMed，预留 PMC、Europe PMC、Semantic Scholar 等扩展入口。</p>
+            <p>PubMed 提供权威元数据，PMC 补充可公开访问的全文入口；不采集来源不明的全文。</p>
           </div>
           <div>
             <h3>知识索引</h3>
@@ -282,12 +310,15 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { getSearchFacets, searchPapers, showRequestError } from '../../api/paper'
+import { getSearchFacets, getSearchSuggestions, searchPapers, showRequestError } from '../../api/paper'
+import AppHeader from '../../components/AppHeader.vue'
 
 const router = useRouter()
 
 const loading = ref(false)
 const advancedVisible = ref(false)
+const advancedMoreVisible = ref(false)
+const hasSearched = ref(false)
 const errorMessage = ref('')
 const papers = ref([])
 const resultsSectionRef = ref(null)
@@ -315,6 +346,7 @@ const query = reactive({
   yearFrom: null,
   yearTo: null,
   hasPdf: false,
+  sort: 'score',
 })
 const pageInfo = reactive({
   page: 1,
@@ -326,7 +358,33 @@ const pageInfo = reactive({
 let active = true
 let requestSeq = 0
 
-const hotPapers = computed(() => papers.value.slice(0, 5))
+const activeFilters = computed(() => {
+  const filters = []
+  if (cleanText(query.q)) filters.push({ key: 'q', label: `关键词：${query.q}` })
+  if (query.journal) filters.push({ key: 'journal', label: `期刊：${query.journal}` })
+  if (query.yearFrom || query.yearTo) {
+    filters.push({
+      key: 'year',
+      label: `年份：${query.yearFrom || '不限'}–${query.yearTo || '不限'}`,
+    })
+  }
+  if (query.hasPdf) filters.push({ key: 'hasPdf', label: '仅 PDF' })
+  if (query.tagId) filters.push({ key: 'tagId', label: '已选标签' })
+  if (query.topicId) filters.push({ key: 'topicId', label: '已选专题' })
+
+  const addEntityFilters = (field, label, items) => {
+    query[field].forEach((id) => {
+      const item = items.find((entry) => entry.id === id)
+      filters.push({ key: `${field}:${id}`, label: `${label}：${item?.name || id}` })
+    })
+  }
+  addEntityFilters('diseaseIds', '疾病', facets.diseases)
+  addEntityFilters('geneIds', '基因', facets.genes)
+  addEntityFilters('drugIds', '药物', facets.drugs)
+  addEntityFilters('symptomIds', '症状', facets.symptoms)
+  addEntityFilters('keywordIds', '关键词', facets.keywords)
+  return filters
+})
 
 function cleanText(value) {
   const text = String(value || '').trim()
@@ -349,6 +407,7 @@ function buildParams() {
     yearFrom: query.yearFrom || undefined,
     yearTo: query.yearTo || undefined,
     hasPdf: query.hasPdf ? true : undefined,
+    sort: query.sort,
   }
 }
 
@@ -406,8 +465,14 @@ async function loadPapers(shouldScroll = false) {
 }
 
 function handleSearch() {
+  hasSearched.value = true
   pageInfo.page = 1
   loadPapers(true)
+}
+
+async function fetchSuggestions(text, callback) {
+  if (!text || text.trim().length < 2) return callback([])
+  try { callback((await getSearchSuggestions(text.trim()))?.data || []) } catch { callback([]) }
 }
 
 function resetQuery() {
@@ -423,8 +488,33 @@ function resetQuery() {
   query.yearFrom = null
   query.yearTo = null
   query.hasPdf = false
+  query.sort = 'score'
+  advancedMoreVisible.value = false
   pageInfo.page = 1
-  loadPapers()
+  if (hasSearched.value) {
+    loadPapers(true)
+  } else {
+    papers.value = []
+    pageInfo.total = 0
+  }
+}
+
+function clearFilter(key) {
+  if (key === 'q') query.q = ''
+  if (key === 'journal') query.journal = ''
+  if (key === 'year') {
+    query.yearFrom = null
+    query.yearTo = null
+  }
+  if (key === 'hasPdf') query.hasPdf = false
+  if (key === 'tagId') query.tagId = null
+  if (key === 'topicId') query.topicId = null
+  const [field, id] = key.split(':')
+  if (id && Array.isArray(query[field])) {
+    query[field] = query[field].filter((value) => String(value) !== id)
+  }
+  pageInfo.page = 1
+  loadPapers(true)
 }
 
 function handlePageChange(page) {
@@ -440,6 +530,7 @@ function handleSizeChange(size) {
 
 function goDetail(paper) {
   if (!paper?.id) return
+  sessionStorage.setItem('search-page-state', JSON.stringify({ query: { ...query }, page: pageInfo.page, size: pageInfo.size, hasSearched: hasSearched.value }))
   router.push({ name: 'paper-detail', params: { id: paper.id } })
 }
 
@@ -448,9 +539,35 @@ function openExternal(url) {
   window.open(url, '_blank', 'noopener,noreferrer')
 }
 
+function accessLabel(paper) {
+  if (paper.pdfUrl) return '开放全文'
+  if (paper.fullTextUrl) return '出版社链接'
+  return '仅摘要'
+}
+
 function displayEntities(paper) {
   if (!Array.isArray(paper?.entities)) return []
-  return paper.entities.filter((entity) => entity.entityType !== 'KEYWORD')
+  return paper.entities.filter((entity) => entity.entityType !== 'KEYWORD').slice(0, 2)
+}
+
+function displayTopics(paper) {
+  return Array.isArray(paper?.topics) ? paper.topics.slice(0, 1) : []
+}
+
+function displayTags(paper) {
+  if (!Array.isArray(paper?.tags)) return []
+  // PDF availability is already represented by the PDF 下载 action below;
+  // hide the legacy status tag so the same information is not shown twice.
+  return paper.tags
+    .filter((tag) => !['有 PDF', '有PDF'].includes(String(tag?.tagName || '').trim()))
+    .slice(0, 2)
+}
+
+function authorLabel(paper) {
+  if (!Array.isArray(paper?.authors)) return ''
+  const names = paper.authors.map((author) => author?.name).filter(Boolean)
+  if (!names.length) return ''
+  return `${names.slice(0, 3).join(', ')}${names.length > 3 ? ', et al.' : ''}`
 }
 
 function scrollToGuide() {
@@ -466,7 +583,16 @@ function scrollToResults() {
 
 onMounted(() => {
   loadFacets()
-  loadPapers()
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('search-page-state') || 'null')
+    if (saved?.hasSearched) {
+      Object.assign(query, saved.query || {})
+      pageInfo.page = Number(saved.page || 1)
+      pageInfo.size = Number(saved.size || 10)
+      hasSearched.value = true
+      loadPapers(false)
+    }
+  } catch { sessionStorage.removeItem('search-page-state') }
 })
 
 onBeforeUnmount(() => {
@@ -585,6 +711,7 @@ onBeforeUnmount(() => {
 
 .search-box {
   display: flex;
+  align-items: stretch;
   max-width: 960px;
   height: 74px;
   gap: 0;
@@ -596,6 +723,8 @@ onBeforeUnmount(() => {
 }
 
 .search-box :deep(.el-input) {
+  flex: 1;
+  min-width: 0;
   height: 100%;
 }
 
@@ -694,6 +823,9 @@ onBeforeUnmount(() => {
 
 .filter-actions {
   padding: 4px 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .range-text {
@@ -706,14 +838,15 @@ onBeforeUnmount(() => {
   margin: 34px auto;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
-  padding: 0 28px;
+  gap: 18px;
+  padding: 0 20px;
 }
 
 .entry-card {
+  min-width: 0;
   border: 1px solid #e5e7eb;
   border-radius: 18px;
-  padding: 28px;
+  padding: 22px 18px;
   background: #ffffff;
   text-align: center;
   text-decoration: none;
@@ -728,9 +861,9 @@ onBeforeUnmount(() => {
 }
 
 .entry-icon {
-  width: 74px;
-  height: 74px;
-  margin: 0 auto 18px;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 14px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -749,75 +882,82 @@ onBeforeUnmount(() => {
 }
 
 .icon-guide {
-  font-size: 38px;
+  font-size: 34px;
   font-weight: 600;
   line-height: 1;
 }
 
 .icon-search::before {
-  width: 27px;
-  height: 27px;
+  width: 25px;
+  height: 25px;
   border: 3px solid #075985;
   border-radius: 50%;
   left: 50%;
   top: 50%;
-  transform: translate(-58%, -58%);
+  transform: translate(-60%, -60%);
 }
 
 .icon-search::after {
-  width: 15px;
+  width: 13px;
   height: 3px;
   border-radius: 999px;
   background: #075985;
   transform: rotate(45deg);
-  left: 44px;
-  top: 46px;
+  left: 38px;
+  top: 40px;
   transform-origin: left center;
 }
 
 .icon-download::before {
   width: 3px;
-  height: 30px;
+  height: 26px;
   border-radius: 999px;
   background: #075985;
-  top: 18px;
+  top: 15px;
 }
 
 .icon-download::after {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-right: 3px solid #075985;
   border-bottom: 3px solid #075985;
   transform: rotate(45deg);
-  top: 31px;
+  top: 27px;
 }
 
 .icon-workbench::before {
-  width: 32px;
-  height: 38px;
+  width: 28px;
+  height: 34px;
   border: 3px solid #075985;
   border-radius: 4px;
-  top: 18px;
+  top: 15px;
 }
 
 .icon-workbench::after {
-  width: 18px;
+  width: 16px;
   height: 3px;
   border-radius: 999px;
   background: #075985;
-  top: 29px;
-  box-shadow: 0 9px 0 #075985, 0 18px 0 #075985;
+  top: 25px;
+  box-shadow: 0 8px 0 #075985, 0 16px 0 #075985;
 }
 
 .entry-card h3 {
-  margin: 0 0 10px;
-  font-size: 20px;
+  min-height: 26px;
+  margin: 0 0 8px;
+  overflow: hidden;
+  color: #0f172a;
+  font-size: 18px;
+  line-height: 26px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .entry-card p {
   margin: 0;
   color: #64748b;
-  line-height: 1.6;
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 .content-wrap {
@@ -859,6 +999,24 @@ onBeforeUnmount(() => {
   min-height: 160px;
 }
 
+.active-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  background: #f8fbff;
+}
+
+.active-filters-label {
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .paper-card {
   padding: 18px 0;
   border-bottom: 1px solid #e5e7eb;
@@ -891,8 +1049,25 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
+.paper-authors {
+  margin: 0 0 4px;
+  color: #475569;
+  font-size: 14px;
+}
+
 .abstract-zh {
   color: #64748b;
+}
+
+.translation-details {
+  margin-top: 8px;
+  color: #0369a1;
+  font-size: 14px;
+}
+
+.translation-details summary {
+  cursor: pointer;
+  font-weight: 700;
 }
 
 .paper-meta {
@@ -916,8 +1091,29 @@ onBeforeUnmount(() => {
 
 .pagination-row {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
+  min-width: 0;
+  overflow-x: auto;
   margin-top: 18px;
+  padding: 4px 0 8px;
+  white-space: nowrap;
+}
+
+.pagination-row :deep(.el-pagination) {
+  width: max-content;
+  min-width: 0;
+  justify-content: center;
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 760px) {
+  .pagination-row {
+    justify-content: flex-start;
+  }
+
+  .pagination-row :deep(.el-pagination) {
+    justify-content: flex-start;
+  }
 }
 
 .home-panels {
@@ -927,6 +1123,32 @@ onBeforeUnmount(() => {
   margin-top: 56px;
   padding-top: 34px;
   border-top: 1px solid #cbd5e1;
+}
+
+.home-panels-welcome {
+  margin-top: 42px;
+}
+
+.welcome-copy {
+  max-width: 520px;
+  margin: 0;
+  color: #475569;
+  line-height: 1.7;
+}
+
+.welcome-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.welcome-hints span {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: 13px;
 }
 
 .panel {
@@ -998,10 +1220,19 @@ onBeforeUnmount(() => {
   color: #0f172a;
 }
 
+.result-tools { display:flex; align-items:center; gap:10px; color:#64748b; font-size:13px; }
+.score-breakdown { display:grid; gap:6px; color:#475569; }
+.score-breakdown strong { color:#0f172a; margin-bottom:3px; }
+.score-breakdown small { margin-top:4px; color:#64748b; }
+.access-label { color:#64748b; font-size:13px; }
+
+@media (max-width: 760px) {
+  .result-tools { width:100%; flex-wrap:wrap; }
+}
+
 @media (max-width: 900px) {
   .site-header,
   .top-links,
-  .search-box,
   .section-heading {
     flex-direction: column;
     align-items: flex-start;
@@ -1013,7 +1244,29 @@ onBeforeUnmount(() => {
     padding: 18px 28px;
   }
 
-  .quick-entry,
+  .search-box {
+    width: 100%;
+    height: 62px;
+  }
+
+  .search-box :deep(.el-input) {
+    min-width: 0;
+  }
+
+  .search-box .el-button {
+    width: 120px;
+    min-width: 120px;
+  }
+
+  .filter-actions {
+    flex-wrap: wrap;
+  }
+
+  .quick-entry {
+    gap: 14px;
+    padding: 0 16px;
+  }
+
   .home-panels,
   .guide-grid {
     grid-template-columns: 1fr;
@@ -1023,6 +1276,24 @@ onBeforeUnmount(() => {
     border-left: none;
     border-top: 1px solid #cbd5e1;
     padding-top: 24px;
+  }
+}
+
+@media (max-width: 560px) {
+  .search-box {
+    height: auto;
+    flex-direction: column;
+  }
+
+  .search-box :deep(.el-input),
+  .search-box .el-button {
+    width: 100%;
+    min-width: 0;
+    min-height: 58px;
+  }
+
+  .quick-entry {
+    grid-template-columns: 1fr;
   }
 }
 </style>

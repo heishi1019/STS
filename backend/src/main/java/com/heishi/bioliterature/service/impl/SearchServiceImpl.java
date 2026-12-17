@@ -34,7 +34,8 @@ public class SearchServiceImpl implements SearchService {
             String journal,
             Integer yearFrom,
             Integer yearTo,
-            Boolean hasPdf) {
+            Boolean hasPdf,
+            String sort) {
         IPage<SearchPaperResponse> result = searchMapper.searchPapers(
                 Page.of(page, size),
                 trim(q),
@@ -48,7 +49,8 @@ public class SearchServiceImpl implements SearchService {
                 trim(journal),
                 yearFrom,
                 yearTo,
-                hasPdf);
+                hasPdf,
+                "latest".equalsIgnoreCase(sort) ? "latest" : "score");
 
         result.getRecords().forEach(paper -> {
             Long paperId = paper.getId();
@@ -73,6 +75,12 @@ public class SearchServiceImpl implements SearchService {
                 .journals(searchMapper.selectJournals())
                 .years(searchMapper.selectYears())
                 .build();
+    }
+
+    @Override
+    public java.util.List<java.util.Map<String, Object>> suggest(String q) {
+        String value = trim(q);
+        return value == null || value.length() < 2 ? java.util.List.of() : searchMapper.suggest(value);
     }
 
     private String trim(String value) {

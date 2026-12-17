@@ -20,37 +20,25 @@
       <el-empty v-if="!loading && !paper" description="未找到这篇文献" />
 
       <template v-if="paper">
-        <el-descriptions :column="2" border>
-          <el-descriptions-item label="英文标题" :span="2">
-            {{ paper.title || '-' }}
-          </el-descriptions-item>
-          <el-descriptions-item label="中文标题" :span="2">
-            {{ paper.titleZh || '暂无中文翻译标题' }}
-          </el-descriptions-item>
-          <el-descriptions-item label="期刊">{{ paper.journal || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="发表年份">{{ paper.publishYear || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="DOI">{{ paper.doi || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="PMID">{{ paper.pmid || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="英文摘要" :span="2">
-            {{ paper.abstractText || '暂无英文摘要' }}
-          </el-descriptions-item>
-          <el-descriptions-item label="中文摘要" :span="2">
-            {{ paper.abstractZh || '暂无中文翻译摘要' }}
-          </el-descriptions-item>
-          <el-descriptions-item label="原文链接" :span="2">
-            <el-space wrap>
-              <el-button v-if="paper.pdfUrl" type="success" @click="openExternal(paper.pdfUrl)">
-                PDF 下载
-              </el-button>
-              <el-button v-if="paper.fullTextUrl" type="primary" plain @click="openExternal(paper.fullTextUrl)">
-                全文链接
-              </el-button>
-              <span v-if="!paper.pdfUrl && !paper.fullTextUrl" class="empty-text">
-                暂无 PDF 或全文链接
-              </span>
-            </el-space>
-          </el-descriptions-item>
-        </el-descriptions>
+        <article class="paper-article-head">
+          <p class="source-kicker">{{ sourceLabel(paper.dataSource) }} · {{ accessLabel(paper.accessStatus) }}</p>
+          <h1>{{ paper.title || '未命名文献' }}</h1>
+          <p v-if="paper.titleZh" class="paper-title-zh">{{ paper.titleZh }}</p>
+          <div class="article-meta">
+            <span>{{ paper.journal || '期刊未记录' }}</span><span>{{ paper.publishYear || '年份未记录' }}</span><span v-if="paper.pmid">PMID {{ paper.pmid }}</span><span v-if="paper.pmcid">{{ paper.pmcid }}</span><span v-if="paper.doi">DOI {{ paper.doi }}</span><el-tag type="success" effect="plain">价值评分 {{ paper.valueScore ?? '-' }}</el-tag>
+          </div>
+          <div class="source-actions">
+            <el-button v-if="paper.pdfUrl" type="success" @click="openExternal(paper.pdfUrl)">PDF 下载</el-button>
+            <el-button v-if="paper.fullTextUrl && paper.fullTextUrl !== paper.pdfUrl" type="primary" plain @click="openExternal(paper.fullTextUrl)">全文链接</el-button>
+            <el-button v-if="paper.sourceUrl" @click="openExternal(paper.sourceUrl)">来源记录</el-button>
+            <el-button v-if="!paper.pdfUrl && !paper.fullTextUrl && paper.doi" @click="openExternal(`https://doi.org/${paper.doi}`)">通过 DOI 查找</el-button>
+            <el-button v-if="!paper.pdfUrl && !paper.fullTextUrl && paper.pmid" @click="openExternal(`https://pubmed.ncbi.nlm.nih.gov/${paper.pmid}/`)">打开 PubMed</el-button>
+            <el-button v-if="!paper.pdfUrl && !paper.fullTextUrl" @click="openExternal(`https://pmc.ncbi.nlm.nih.gov/?term=${encodeURIComponent(paper.title || '')}`)">在 PMC 检索</el-button>
+          </div>
+          <p class="provenance">最近采集/更新：{{ formatDate(paper.collectedAt) }}。{{ paper.pdfUrl || paper.fullTextUrl ? '已发现可访问入口。' : '当前仅保存元数据和摘要，未发现开放全文。' }}</p>
+        </article>
+
+        <section class="detail-section abstract-section"><h2>摘要</h2><p>{{ paper.abstractText || '暂无英文摘要' }}</p><details v-if="paper.abstractZh"><summary>查看中文摘要</summary><p>{{ paper.abstractZh }}</p></details></section>
 
         <section class="detail-section">
           <h3>作者</h3>
@@ -163,6 +151,14 @@
                 打开 DOI
               </el-button>
             </el-space>
+          </div>
+        </section>
+
+        <section v-if="citedBy.length || relatedPapers.length" class="detail-section relation-section">
+          <h3>文献联系</h3>
+          <div class="relation-grid">
+            <div v-if="citedBy.length"><h4>本地引用这篇文献</h4><button v-for="item in citedBy" :key="item.id" type="button" class="relation-link" @click="goInternalReference(item.id)">{{ item.title }}</button></div>
+            <div v-if="relatedPapers.length"><h4>同专题文献</h4><button v-for="item in relatedPapers" :key="item.id" type="button" class="relation-link" @click="goInternalReference(item.id)">{{ item.title }}</button></div>
           </div>
         </section>
       </template>
@@ -306,6 +302,8 @@ const keywords = computed(() => (Array.isArray(paper.value?.keywords) ? paper.va
 const tags = computed(() => (Array.isArray(paper.value?.tags) ? paper.value.tags : []))
 const entities = computed(() => (Array.isArray(paper.value?.entities) ? paper.value.entities : []))
 const references = computed(() => (Array.isArray(paper.value?.references) ? paper.value.references : []))
+const citedBy = computed(() => (Array.isArray(paper.value?.citedBy) ? paper.value.citedBy : []))
+const relatedPapers = computed(() => (Array.isArray(paper.value?.relatedPapers) ? paper.value.relatedPapers : []))
 
 function currentPaperId() {
   return route.params.id
@@ -517,6 +515,22 @@ function openExternal(url) {
   window.open(url, '_blank', 'noopener,noreferrer')
 }
 
+function sourceLabel(value) {
+  return value === 'pubmed' ? 'PubMed / PMC' : value || '来源未记录'
+}
+
+function accessLabel(value) {
+  return ({
+    OPEN_FULL_TEXT: '开放全文',
+    PUBLISHER_LINK: '出版社全文入口',
+    ABSTRACT_ONLY: '仅摘要',
+  })[value] || '访问状态未记录'
+}
+
+function formatDate(value) {
+  return value ? new Date(value).toLocaleString('zh-CN') : '未记录'
+}
+
 function goInternalReference(paperId) {
   if (!paperId) return
   router.push({ name: 'paper-detail', params: { id: paperId } })
@@ -539,6 +553,77 @@ onBeforeUnmount(() => {
 <style scoped>
 .page-card {
   border-radius: 12px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.paper-article-head {
+  padding: 14px 4px 24px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.source-kicker {
+  margin: 0 0 10px;
+  color: #0f766e;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.paper-article-head h1 {
+  max-width: 980px;
+  margin: 0;
+  color: #0f172a;
+  font-size: 30px;
+  line-height: 1.3;
+}
+
+.paper-title-zh {
+  margin: 12px 0 0;
+  color: #475569;
+  font-size: 18px;
+}
+
+.article-meta,
+.source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.article-meta {
+  margin: 18px 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.provenance {
+  margin: 14px 0 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.abstract-section h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+
+.abstract-section p {
+  margin: 0;
+  color: #334155;
+  line-height: 1.9;
+}
+
+.abstract-section details {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.abstract-section summary {
+  color: #047857;
+  cursor: pointer;
+  font-weight: 700;
 }
 
 .card-header {
@@ -598,4 +683,11 @@ onBeforeUnmount(() => {
   color: #6b7280;
   font-size: 13px;
 }
+
+.relation-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.relation-grid > div { padding:16px; border:1px solid #e2e8f0; border-radius:12px; background:#f8fafc; }
+.relation-grid h4 { margin:0 0 10px; color:#0f3d5e; }
+.relation-link { display:block; width:100%; padding:8px 0; border:0; border-bottom:1px solid #e2e8f0; background:transparent; color:#075985; text-align:left; line-height:1.45; cursor:pointer; }
+.relation-link:last-child { border-bottom:0; }
+@media(max-width:760px){.paper-article-head h1{font-size:24px}.relation-grid{grid-template-columns:1fr}}
 </style>

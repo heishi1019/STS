@@ -1,219 +1,51 @@
 <template>
-  <el-card shadow="never" class="page-card">
-    <template #header>
-      <div class="card-header">
-        <div>
-          <h2>采集任务</h2>
-          <p>从 PubMed 采集真实文献并写入 MySQL，采集结果会进入综合搜索和文献工作台。</p>
-        </div>
-        <el-button @click="$router.push('/literature')">查看文献工作台</el-button>
-      </div>
-    </template>
-
-    <el-alert
-      class="tip-alert"
-      type="info"
-      title="当前已接入 PubMed 采集器，支持检索关键词和最大采集数量；年份范围和跳过重复开关暂未在现有采集器中支持。"
-      show-icon
-      :closable="false"
-    />
-
-    <el-alert
-      v-if="errorMessage"
-      class="tip-alert"
-      type="error"
-      :title="errorMessage"
-      show-icon
-      :closable="false"
-    />
-
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="120px" class="crawl-form" @submit.prevent>
-      <el-form-item label="数据源">
-        <el-select v-model="form.dataSource" disabled>
-          <el-option label="PubMed" value="pubmed" />
-        </el-select>
-      </el-form-item>
-
-      <el-form-item label="检索关键词" prop="query">
-        <el-input
-          v-model="form.query"
-          clearable
-          maxlength="500"
-          show-word-limit
-          placeholder="例如：diabetes mellitus"
-          @keyup.enter="submitForm"
-        />
-      </el-form-item>
-
-      <el-form-item label="最大采集数量" prop="retmax">
-        <el-input-number
-          v-model="form.retmax"
-          :min="1"
-          :max="100"
-          :step="1"
-          controls-position="right"
-        />
-        <span class="form-help">PubMed 采集器当前限制为 1-100 条。</span>
-      </el-form-item>
-
-      <el-form-item>
-        <el-button type="primary" :loading="submitting" @click="submitForm">
-          开始采集
-        </el-button>
-        <el-button :disabled="submitting" @click="resetForm">重置</el-button>
-      </el-form-item>
-    </el-form>
-
-    <el-card v-if="result" shadow="never" class="result-card">
-      <template #header>采集结果</template>
-      <el-descriptions :column="2" border>
-        <el-descriptions-item label="任务 ID">
-          {{ result.taskId || '-' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="任务状态">
-          <el-tag :type="result.failedCount > 0 ? 'warning' : 'success'">
-            {{ result.status || '-' }}
-          </el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item label="请求数量">
-          {{ result.requestedCount ?? 0 }}
-        </el-descriptions-item>
-        <el-descriptions-item label="实际获取数量">
-          {{ result.fetchedCount ?? 0 }}
-        </el-descriptions-item>
-        <el-descriptions-item label="成功写入数量">
-          {{ result.successWriteCount ?? 0 }}
-        </el-descriptions-item>
-        <el-descriptions-item label="跳过重复数量">
-          {{ result.skippedDuplicateCount ?? 0 }}
-        </el-descriptions-item>
-        <el-descriptions-item label="新增数量">
-          {{ result.insertedCount ?? 0 }}
-        </el-descriptions-item>
-        <el-descriptions-item label="重复更新数量">
-          {{ result.updatedCount ?? 0 }}
-        </el-descriptions-item>
-        <el-descriptions-item label="失败数量">
-          {{ result.failedCount ?? 0 }}
-        </el-descriptions-item>
-        <el-descriptions-item label="PubMed 总匹配数">
-          {{ result.totalResults ?? 0 }}
-        </el-descriptions-item>
-        <el-descriptions-item label="说明" :span="2">
-          {{ result.message || '采集完成' }}
-        </el-descriptions-item>
-        <el-descriptions-item v-if="result.errorMessage" label="错误信息" :span="2">
-          {{ result.errorMessage }}
-        </el-descriptions-item>
-      </el-descriptions>
-    </el-card>
-  </el-card>
+  <main class="crawl-page">
+    <header class="page-heading">
+      <div><p class="eyebrow">TRUSTED COLLECTION</p><h1>采集任务与数据质量</h1><p>数据来自 PubMed，开放全文由 PMC 补充；采集顺序不等于学术价值。</p></div>
+      <el-button type="primary" @click="drawerVisible=true">新建采集任务</el-button>
+    </header>
+    <section class="metric-grid">
+      <article><strong>{{ summary.taskCount || 0 }}</strong><span>累计任务</span></article><article><strong>{{ summary.successCount || 0 }}</strong><span>成功写入</span></article><article><strong>{{ summary.failedCount || 0 }}</strong><span>失败记录</span></article><article><strong>{{ openRate }}%</strong><span>全文链接覆盖率</span></article>
+    </section>
+    <section class="dashboard-grid">
+      <div class="panel"><h2>最近 14 日采集趋势</h2><div ref="trendRef" class="chart" /></div>
+      <div class="panel"><h2>文献访问状态</h2><div ref="accessRef" class="chart" /></div>
+    </section>
+    <section class="panel task-panel">
+      <div class="panel-heading"><div><h2>任务历史</h2><p>保留每次查询、处理进度和失败原因。</p></div><el-button :loading="loading" @click="load">刷新</el-button></div>
+      <el-table :data="tasks" v-loading="loading" stripe>
+        <el-table-column prop="id" label="任务" width="76" /><el-table-column prop="queryText" label="检索式" min-width="240" show-overflow-tooltip /><el-table-column prop="dataSource" label="来源" width="110" />
+        <el-table-column label="进度" min-width="180"><template #default="{row}"><el-progress :percentage="progress(row)" :status="row.taskStatus==='failed'?'exception':row.taskStatus==='success'?'success':''" /></template></el-table-column>
+        <el-table-column prop="successCount" label="成功" width="80" /><el-table-column prop="failedCount" label="失败" width="80" />
+        <el-table-column label="状态" width="100"><template #default="{row}"><el-tag :type="statusType(row.taskStatus)">{{ statusLabel(row.taskStatus) }}</el-tag></template></el-table-column>
+        <el-table-column label="创建时间" width="180"><template #default="{row}">{{ formatDate(row.createdAt) }}</template></el-table-column>
+      </el-table>
+    </section>
+    <el-drawer v-model="drawerVisible" title="新建 PubMed + PMC 采集任务" size="440px">
+      <el-alert title="PubMed 提供权威元数据；存在 PMCID 时自动补充 PMC 开放全文入口。" type="info" show-icon :closable="false" />
+      <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="task-form">
+        <el-form-item label="规范检索词" prop="query"><el-autocomplete v-model="form.query" :fetch-suggestions="suggest" value-key="name" clearable placeholder="输入疾病、基因、药物或 MeSH 关键词" style="width:100%" @keyup.enter="submit" /></el-form-item>
+        <el-form-item label="最大采集数量" prop="retmax"><el-input-number v-model="form.retmax" :min="1" :max="100" controls-position="right" /></el-form-item>
+        <el-form-item><el-button type="primary" :loading="submitting" @click="submit">提交后台任务</el-button></el-form-item>
+      </el-form>
+    </el-drawer>
+  </main>
 </template>
-
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
-
-import { collectPubMed, showRequestError } from '../../api/paper'
-
-const formRef = ref(null)
-const submitting = ref(false)
-const errorMessage = ref('')
-const result = ref(null)
-
-const form = reactive({
-  dataSource: 'pubmed',
-  query: '',
-  retmax: 10,
-})
-
-const rules = {
-  query: [
-    { required: true, message: '检索关键词不能为空', trigger: 'blur' },
-    { min: 1, max: 500, message: '检索关键词长度不能超过 500 个字符', trigger: 'blur' },
-  ],
-  retmax: [
-    { required: true, message: '最大采集数量不能为空', trigger: 'change' },
-    {
-      validator: (_rule, value, callback) => {
-        if (!Number.isInteger(value) || value < 1 || value > 100) {
-          callback(new Error('最大采集数量必须在 1 到 100 之间'))
-          return
-        }
-        callback()
-      },
-      trigger: 'change',
-    },
-  ],
-}
-
-async function submitForm() {
-  if (submitting.value) return
-  const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) return
-
-  submitting.value = true
-  errorMessage.value = ''
-  try {
-    const response = await collectPubMed({
-      query: form.query.trim(),
-      retmax: form.retmax,
-    })
-    result.value = response?.data || null
-    ElMessage.success(response?.message || 'PubMed 采集完成')
-  } catch (error) {
-    errorMessage.value = error?.message || 'PubMed 采集失败'
-    showRequestError(error, 'PubMed 采集失败')
-  } finally {
-    submitting.value = false
-  }
-}
-
-function resetForm() {
-  form.query = ''
-  form.retmax = 10
-  result.value = null
-  errorMessage.value = ''
-  formRef.value?.clearValidate()
-}
+import { createCrawlTask, getCrawlStatistics, getCrawlTasks, getSearchSuggestions } from '../../api/paper'
+const tasks=ref([]),statistics=ref({}),loading=ref(false),submitting=ref(false),drawerVisible=ref(false),formRef=ref(),trendRef=ref(),accessRef=ref();let trendChart,accessChart
+const form=reactive({query:'',retmax:20}),rules={query:[{required:true,message:'请输入检索词',trigger:'blur'}]}
+const summary=computed(()=>statistics.value.summary||{}),openRate=computed(()=>{const rows=statistics.value.accessDistribution||[],total=rows.reduce((s,x)=>s+Number(x.count||0),0),open=rows.filter(x=>x.status!=='ABSTRACT_ONLY').reduce((s,x)=>s+Number(x.count||0),0);return total?Math.round(open/total*100):0})
+async function load(){loading.value=true;try{const[t,s]=await Promise.all([getCrawlTasks(),getCrawlStatistics()]);tasks.value=t?.data||[];statistics.value=s?.data||{};await nextTick();draw()}finally{loading.value=false}}
+async function suggest(query,callback){if(!query||query.length<2)return callback([]);try{callback((await getSearchSuggestions(query))?.data||[])}catch{callback([])}}
+async function submit(){if(!await formRef.value?.validate().catch(()=>false))return;submitting.value=true;try{await createCrawlTask({source:'pubmed_pmc',...form});ElMessage.success('任务已提交，可在历史列表查看进度');drawerVisible.value=false;setTimeout(load,900)}catch(e){ElMessage.error(e.message)}finally{submitting.value=false}}
+function draw(){trendChart?.dispose();accessChart?.dispose();trendChart=echarts.init(trendRef.value);accessChart=echarts.init(accessRef.value);const trend=[...(statistics.value.taskTrend||[])].reverse();trendChart.setOption({grid:{left:42,right:16,top:20,bottom:32},tooltip:{trigger:'axis'},xAxis:{type:'category',data:trend.map(x=>x.day)},yAxis:{type:'value'},series:[{type:'line',smooth:true,data:trend.map(x=>x.successCount),areaStyle:{color:'rgba(15,118,110,.13)'},lineStyle:{color:'#0f766e'}}]});accessChart.setOption({tooltip:{trigger:'item'},legend:{bottom:0},series:[{type:'pie',radius:['45%','70%'],data:(statistics.value.accessDistribution||[]).map(x=>({name:accessLabel(x.status),value:x.count})),color:['#10b981','#3b82f6','#cbd5e1']}]})}
+function progress(r){return r.totalCount?Math.min(100,Math.round(Number(r.processedCount||0)/Number(r.totalCount)*100)):r.taskStatus==='success'?100:0}function statusLabel(v){return({pending:'等待中',running:'采集中',success:'已完成',failed:'失败',cancelled:'已取消'})[v]||v}function statusType(v){return v==='success'?'success':v==='failed'?'danger':v==='running'?'primary':'info'}function accessLabel(v){return({OPEN_FULL_TEXT:'开放全文',PUBLISHER_LINK:'出版社链接',ABSTRACT_ONLY:'仅摘要'})[v]||v}function formatDate(v){return v?new Date(v).toLocaleString('zh-CN'):'-'}
+function resize(){trendChart?.resize();accessChart?.resize()}onMounted(()=>{load();window.addEventListener('resize',resize)});onBeforeUnmount(()=>{window.removeEventListener('resize',resize);trendChart?.dispose();accessChart?.dispose()})
 </script>
-
 <style scoped>
-.page-card {
-  border-radius: 14px;
-}
-
-.card-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-}
-
-.card-header h2 {
-  margin: 0 0 6px;
-}
-
-.card-header p {
-  margin: 0;
-  color: #64748b;
-}
-
-.tip-alert {
-  margin-bottom: 16px;
-}
-
-.crawl-form {
-  max-width: 760px;
-}
-
-.form-help {
-  margin-left: 12px;
-  color: #909399;
-  font-size: 13px;
-}
-
-.result-card {
-  margin-top: 20px;
-  border-radius: 10px;
-}
+.crawl-page{max-width:1240px;margin:0 auto;color:#172033}.page-heading{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:20px}.eyebrow{margin:0;color:#0f766e;font-size:12px;font-weight:800;letter-spacing:.12em}.page-heading h1{margin:6px 0;font-size:30px}.page-heading p:last-child,.panel-heading p{margin:0;color:#64748b}.metric-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}.metric-grid article,.panel{background:#fff;border:1px solid #e2e8f0;border-radius:14px}.metric-grid article{padding:18px 20px}.metric-grid strong,.metric-grid span{display:block}.metric-grid strong{font-size:27px;color:#0f3d5e}.metric-grid span{margin-top:4px;color:#64748b}.dashboard-grid{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}.panel{padding:18px}.panel h2{margin:0 0 12px;font-size:17px}.chart{height:240px}.task-panel{margin-top:14px}.panel-heading{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}.task-form{margin-top:22px}@media(max-width:900px){.metric-grid{grid-template-columns:repeat(2,1fr)}.dashboard-grid{grid-template-columns:1fr}.page-heading{align-items:flex-start;flex-direction:column;gap:14px}}@media(max-width:560px){.metric-grid{grid-template-columns:1fr}}
 </style>

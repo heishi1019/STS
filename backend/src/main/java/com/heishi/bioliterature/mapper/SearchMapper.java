@@ -28,8 +28,41 @@ public interface SearchMapper {
                 p.publication_year AS publish_year,
                 p.doi,
                 p.pmid,
+                p.pmcid,
+                p.data_source,
+                p.source_url,
+                p.access_status,
+                p.collected_at,
                 p.pdf_url,
-                p.full_text_url
+                p.full_text_url,
+                (CASE WHEN #{q} IS NOT NULL AND #{q} != '' AND p.title LIKE CONCAT('%', #{q}, '%') THEN 30
+                      WHEN #{q} IS NOT NULL AND #{q} != '' AND p.abstract_text LIKE CONCAT('%', #{q}, '%') THEN 18
+                      WHEN #{q} IS NULL OR #{q} = '' THEN 15 ELSE 8 END) AS relevance_score,
+                (CASE WHEN p.publication_year &gt;= YEAR(CURRENT_DATE) - 2 THEN 20
+                      WHEN p.publication_year &gt;= YEAR(CURRENT_DATE) - 5 THEN 14
+                      WHEN p.publication_year IS NOT NULL THEN 8 ELSE 0 END) AS recency_score,
+                ((CASE WHEN p.title IS NOT NULL AND p.title != '' THEN 5 ELSE 0 END) +
+                 (CASE WHEN p.abstract_text IS NOT NULL AND p.abstract_text != '' THEN 5 ELSE 0 END) +
+                 (CASE WHEN p.journal IS NOT NULL AND p.journal != '' THEN 3 ELSE 0 END) +
+                 (CASE WHEN p.pmid IS NOT NULL AND p.pmid != '' THEN 4 ELSE 0 END) +
+                 (CASE WHEN p.doi IS NOT NULL AND p.doi != '' THEN 3 ELSE 0 END)) AS completeness_score,
+                (CASE WHEN p.pdf_url IS NOT NULL AND p.pdf_url != '' THEN 20
+                      WHEN p.full_text_url IS NOT NULL AND p.full_text_url != '' THEN 12 ELSE 0 END) AS access_score,
+                (CASE WHEN EXISTS (SELECT 1 FROM paper_reference vr WHERE vr.paper_id = p.id) THEN 10 ELSE 0 END) AS relationship_score,
+                ((CASE WHEN #{q} IS NOT NULL AND #{q} != '' AND p.title LIKE CONCAT('%', #{q}, '%') THEN 30
+                       WHEN #{q} IS NOT NULL AND #{q} != '' AND p.abstract_text LIKE CONCAT('%', #{q}, '%') THEN 18
+                       WHEN #{q} IS NULL OR #{q} = '' THEN 15 ELSE 8 END) +
+                 (CASE WHEN p.publication_year &gt;= YEAR(CURRENT_DATE) - 2 THEN 20
+                       WHEN p.publication_year &gt;= YEAR(CURRENT_DATE) - 5 THEN 14
+                       WHEN p.publication_year IS NOT NULL THEN 8 ELSE 0 END) +
+                 (CASE WHEN p.title IS NOT NULL AND p.title != '' THEN 5 ELSE 0 END) +
+                 (CASE WHEN p.abstract_text IS NOT NULL AND p.abstract_text != '' THEN 5 ELSE 0 END) +
+                 (CASE WHEN p.journal IS NOT NULL AND p.journal != '' THEN 3 ELSE 0 END) +
+                 (CASE WHEN p.pmid IS NOT NULL AND p.pmid != '' THEN 4 ELSE 0 END) +
+                 (CASE WHEN p.doi IS NOT NULL AND p.doi != '' THEN 3 ELSE 0 END) +
+                 (CASE WHEN p.pdf_url IS NOT NULL AND p.pdf_url != '' THEN 20
+                       WHEN p.full_text_url IS NOT NULL AND p.full_text_url != '' THEN 12 ELSE 0 END) +
+                 (CASE WHEN EXISTS (SELECT 1 FROM paper_reference vr WHERE vr.paper_id = p.id) THEN 10 ELSE 0 END)) AS value_score
             FROM paper p
             <where>
                 <if test="q != null and q != ''">
@@ -149,7 +182,14 @@ public interface SearchMapper {
                     AND p.pdf_url != ''
                 </if>
             </where>
-            ORDER BY p.publication_year DESC, p.id DESC
+            <choose>
+                <when test="sort == 'latest'">
+                    ORDER BY p.collected_at DESC, p.publication_year DESC, p.id DESC
+                </when>
+                <otherwise>
+                    ORDER BY value_score DESC, p.publication_year DESC, p.id DESC
+                </otherwise>
+            </choose>
             </script>
             """)
     IPage<SearchPaperResponse> searchPapers(
@@ -165,7 +205,18 @@ public interface SearchMapper {
             @Param("journal") String journal,
             @Param("yearFrom") Integer yearFrom,
             @Param("yearTo") Integer yearTo,
-            @Param("hasPdf") Boolean hasPdf);
+            @Param("hasPdf") Boolean hasPdf,
+            @Param("sort") String sort);
+
+    @Select("""
+            (SELECT k.id, k.name, 'KEYWORD' AS type FROM keyword k
+             WHERE k.name LIKE CONCAT('%', #{q}, '%') OR k.normalized_name LIKE CONCAT('%', #{q}, '%'))
+            UNION ALL
+            (SELECT be.id, be.entity_name AS name, be.entity_type AS type FROM biomedical_entity be
+             WHERE be.entity_name LIKE CONCAT('%', #{q}, '%'))
+            LIMIT 12
+            """)
+    List<java.util.Map<String, Object>> suggest(@Param("q") String q);
 
     @Select("""
             SELECT id, entity_name AS name
